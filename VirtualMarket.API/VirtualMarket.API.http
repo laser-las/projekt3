@@ -1,0 +1,11 @@
+@VirtualMarket.API_HostAddress = http://localhost:5250
+
+GET {{VirtualMarket.API_HostAddress}}/openapi/v1.json
+Accept: application/json
+
+###
+
+GET {{VirtualMarket.API_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
