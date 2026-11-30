@@ -10,10 +10,11 @@
 using System;
 using System.Reflection;
 
+[assembly: Microsoft.Extensions.Configuration.UserSecrets.UserSecretsIdAttribute("48e9db02-0b1b-4ce6-92e1-8cb994eaea4e")]
 [assembly: System.Reflection.AssemblyCompanyAttribute("VirtualMarket.API")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+39e38558e3651250009a1dae5f6edf1288f0c042")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+1927a2c5abf0bb09b4a89a5eeedb1160bc8eb120")]
 [assembly: System.Reflection.AssemblyProductAttribute("VirtualMarket.API")]
 [assembly: System.Reflection.AssemblyTitleAttribute("VirtualMarket.API")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
