@@ -3,42 +3,43 @@ using Microsoft.EntityFrameworkCore;
 using VirtualMarket.API.Data;
 using VirtualMarket.API.Services;
 
-
 var builder = WebApplication.CreateBuilder(args);
 
-// Registrera SQLite-databasen
+// Databas
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseSqlite(
         builder.Configuration.GetConnectionString("DefaultConnection")
     )
 );
 
-// Registrera UserService
+// Tjänster
 builder.Services.AddScoped<UserService>();
+builder.Services.AddScoped<PortfolioService>();
 
-// Registrera API-tjänster
+// API-tjänster
 builder.Services.AddHttpClient<CryptoService>();
 builder.Services.AddHttpClient<StockService>();
 builder.Services.AddHttpClient<DataCedarService>();
-// Registrera controllers och API-dokumentation
+
+// Controllers och OpenAPI
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 
-// Tillåt frontend att kommunicera med backend
+// CORS
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("Frontend", policy =>
     {
-        policy.WithOrigins("http://localhost:3000")
-              .AllowAnyHeader()
-              .AllowAnyMethod();
+        policy
+            .WithOrigins("http://localhost:3000")
+            .AllowAnyHeader()
+            .AllowAnyMethod();
     });
 });
 
-// Bygg applikationen
 var app = builder.Build();
 
-// API-dokumentation
+// Middleware
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
@@ -46,7 +47,6 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
-// Aktivera CORS
 app.UseCors("Frontend");
 
 app.MapControllers();

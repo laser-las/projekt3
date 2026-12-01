@@ -3,6 +3,9 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+const API_URL = "http://localhost:5250/api";
+const USER_ID = 1;
+
 type CryptoPrice = {
   usd: number;
   usd_24h_change: number;
@@ -24,11 +27,32 @@ type SwedishStock = {
   date: string;
 };
 
-const transactions = [
-  { name: "Apple", type: "Köp", date: "Idag, 10:42", amount: "-2 453 kr" },
-  { name: "Bitcoin", type: "Köp", date: "Igår, 15:20", amount: "-5 000 kr" },
-  { name: "NVIDIA", type: "Sälj", date: "Igår, 11:08", amount: "+1 820 kr" },
-];
+type Holding = {
+  assetId: number;
+  name: string;
+  symbol: string;
+  quantity: number;
+  averagePurchasePrice: number;
+  investedAmount: number;
+};
+
+type Portfolio = {
+  id: number;
+  balance: number;
+  currency: string;
+  holdings: Holding[];
+};
+
+type Transaction = {
+  id: number;
+  type: string;
+  quantity: number;
+  price: number;
+  totalAmount: number;
+  createdAt: string;
+  assetName: string;
+  assetSymbol: string;
+};
 
 export default function Home() {
   const [cryptoPrices, setCryptoPrices] = useState<CryptoPrices | null>(null);
@@ -42,12 +66,26 @@ export default function Home() {
   const [search, setSearch] = useState("");
   const [searchMessage, setSearchMessage] = useState("");
 
+  const [portfolio, setPortfolio] = useState<Portfolio | null>(null);
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [portfolioError, setPortfolioError] = useState("");
+  const [loadingPortfolio, setLoadingPortfolio] = useState(true);
+
   function formatPrice(price: number) {
     return new Intl.NumberFormat("sv-SE", {
       style: "currency",
       currency: "SEK",
       maximumFractionDigits: 2,
     }).format(price);
+  }
+
+  function formatDate(date: string) {
+    return new Date(date).toLocaleString("sv-SE", {
+      day: "numeric",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
   }
 
   const searchStocks = useCallback(async (query: string) => {
@@ -59,7 +97,7 @@ export default function Home() {
 
     try {
       const response = await fetch(
-        `http://localhost:5250/api/datacedar/stocks?query=${encodeURIComponent(query)}`
+        `${API_URL}/datacedar/stocks?query=${encodeURIComponent(query)}`
       );
 
       if (!response.ok) {
@@ -102,25 +140,22 @@ export default function Home() {
     }
   }, []);
 
-  // ÄNDRAD USEEFFECT
   useEffect(() => {
     let ignore = false;
 
     async function loadData() {
       // Hämta kryptopriser
       try {
-        const cryptoResponse = await fetch(
-          "http://localhost:5250/api/crypto/prices"
-        );
+        const response = await fetch(`${API_URL}/crypto/prices`);
 
-        if (!cryptoResponse.ok) {
+        if (!response.ok) {
           throw new Error("Kunde inte hämta kryptopriser.");
         }
 
-        const cryptoData: CryptoPrices = await cryptoResponse.json();
+        const data: CryptoPrices = await response.json();
 
         if (!ignore) {
-          setCryptoPrices(cryptoData);
+          setCryptoPrices(data);
         }
       } catch {
         if (!ignore) {
@@ -139,7 +174,7 @@ export default function Home() {
         const results = await Promise.all(
           queries.map(async (query) => {
             const response = await fetch(
-              `http://localhost:5250/api/datacedar/stocks?query=${encodeURIComponent(query)}`
+              `${API_URL}/datacedar/stocks?query=${encodeURIComponent(query)}`
             );
 
             if (!response.ok) {
@@ -164,6 +199,43 @@ export default function Home() {
           setStockError("Kunde inte hämta svenska aktier.");
         }
       }
+
+      // Hämta portfölj och transaktioner
+      try {
+        const [portfolioResponse, transactionResponse] = await Promise.all([
+          fetch(`${API_URL}/portfolio/user/${USER_ID}`),
+          fetch(`${API_URL}/portfolio/user/${USER_ID}/transactions`),
+        ]);
+
+        if (!portfolioResponse.ok) {
+          throw new Error("Kunde inte hämta portföljen.");
+        }
+
+        if (!transactionResponse.ok) {
+          throw new Error("Kunde inte hämta transaktionerna.");
+        }
+
+        const portfolioData: Portfolio = await portfolioResponse.json();
+        const transactionData: Transaction[] =
+          await transactionResponse.json();
+
+        if (!ignore) {
+          setPortfolio(portfolioData);
+          setTransactions(transactionData);
+        }
+      } catch (error) {
+        if (!ignore) {
+          setPortfolioError(
+            error instanceof Error
+              ? error.message
+              : "Kunde inte hämta kontouppgifterna."
+          );
+        }
+      } finally {
+        if (!ignore) {
+          setLoadingPortfolio(false);
+        }
+      }
     }
 
     loadData();
@@ -172,7 +244,6 @@ export default function Home() {
       ignore = true;
     };
   }, []);
-  // SLUT PÅ ÄNDRAD USEEFFECT
 
   const marketAssets = cryptoPrices
     ? [
@@ -196,6 +267,15 @@ export default function Home() {
         },
       ]
     : [];
+
+  const totalInvested =
+    portfolio?.holdings.reduce(
+      (total, holding) => total + holding.investedAmount,
+      0
+    ) ?? 0;
+
+  const portfolioValue = (portfolio?.balance ?? 0) + totalInvested;
+  const holdingCount = portfolio?.holdings.length ?? 0;
 
   return (
     <main className="min-h-screen bg-[#0b0e13] text-white">
@@ -257,9 +337,6 @@ export default function Home() {
             </div>
 
             <div className="flex items-center gap-4">
-              <button className="rounded-lg border border-white/10 px-3 py-2 text-sm text-gray-300 hover:bg-white/5">
-                ♧ Notiser
-              </button>
               <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#263342] font-semibold">
                 R
               </div>
@@ -274,94 +351,113 @@ export default function Home() {
               </p>
             </div>
 
+            {portfolioError && (
+              <p className="rounded-xl border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-400">
+                {portfolioError}
+              </p>
+            )}
+
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               <div className="rounded-2xl border border-white/10 bg-[#141a23] p-5">
-                <p className="text-sm text-gray-400">Totalt portföljvärde</p>
-                <p className="mt-3 text-2xl font-bold">125 450 kr</p>
-                <p className="mt-2 text-sm text-emerald-400">+5,45% totalt</p>
+                <p className="text-sm text-gray-400">
+                  Portföljvärde enligt inköpspris
+                </p>
+                <p className="mt-3 text-2xl font-bold">
+                  {loadingPortfolio
+                    ? "Laddar..."
+                    : formatPrice(portfolioValue)}
+                </p>
+                <p className="mt-2 text-sm text-gray-500">
+                  Saldo + inköpsvärde
+                </p>
               </div>
 
               <div className="rounded-2xl border border-white/10 bg-[#141a23] p-5">
                 <p className="text-sm text-gray-400">Tillgängligt saldo</p>
-                <p className="mt-3 text-2xl font-bold">75 450 kr</p>
-                <p className="mt-2 text-sm text-gray-500">Virtuella pengar</p>
+                <p className="mt-3 text-2xl font-bold">
+                  {loadingPortfolio
+                    ? "Laddar..."
+                    : formatPrice(portfolio?.balance ?? 0)}
+                </p>
+                <p className="mt-2 text-sm text-gray-500">
+                  Virtuella pengar
+                </p>
               </div>
 
               <div className="rounded-2xl border border-white/10 bg-[#141a23] p-5">
-                <p className="text-sm text-gray-400">Total vinst/förlust</p>
-                <p className="mt-3 text-2xl font-bold text-emerald-400">
-                  +5 450 kr
+                <p className="text-sm text-gray-400">Investerat belopp</p>
+                <p className="mt-3 text-2xl font-bold">
+                  {loadingPortfolio ? "Laddar..." : formatPrice(totalInvested)}
                 </p>
-                <p className="mt-2 text-sm text-emerald-400">+4,54%</p>
+                <p className="mt-2 text-sm text-gray-500">
+                  Baserat på inköpspris
+                </p>
               </div>
 
               <div className="rounded-2xl border border-white/10 bg-[#141a23] p-5">
                 <p className="text-sm text-gray-400">Antal innehav</p>
-                <p className="mt-3 text-2xl font-bold">4</p>
-                <p className="mt-2 text-sm text-gray-500">Olika tillgångar</p>
+                <p className="mt-3 text-2xl font-bold">
+                  {loadingPortfolio ? "Laddar..." : holdingCount}
+                </p>
+                <p className="mt-2 text-sm text-gray-500">
+                  Olika tillgångar
+                </p>
               </div>
             </div>
 
             <div className="grid gap-6 xl:grid-cols-3">
               <div className="rounded-2xl border border-white/10 bg-[#141a23] p-5 xl:col-span-2">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <h3 className="font-semibold">Portföljutveckling</h3>
-                    <p className="mt-1 text-sm text-gray-500">
-                      Ditt portföljvärde över tid
-                    </p>
-                  </div>
-                  <div className="flex gap-2 text-xs">
-                    {["1D", "1V", "1M", "1Å", "ALLT"].map((period, index) => (
-                      <button
-                        key={period}
-                        className={`rounded-lg px-3 py-2 ${
-                          index === 2
-                            ? "bg-emerald-500 text-black"
-                            : "bg-white/5 text-gray-400 hover:bg-white/10"
-                        }`}
-                      >
-                        {period}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                <h3 className="font-semibold">Mina innehav</h3>
+                <p className="mt-1 text-sm text-gray-500">
+                  Aktier som finns i din portfölj
+                </p>
 
-                <div className="mt-8">
-                  <svg
-                    viewBox="0 0 700 220"
-                    className="h-56 w-full"
-                    preserveAspectRatio="none"
-                  >
-                    {[40, 90, 140, 190].map((y) => (
-                      <line
-                        key={y}
-                        x1="0"
-                        y1={y}
-                        x2="700"
-                        y2={y}
-                        stroke="#29313d"
-                        strokeWidth="1"
-                        strokeDasharray="4 6"
-                      />
-                    ))}
-                    <polyline
-                      points="0,170 65,150 120,160 180,115 240,130 300,95 360,110 420,75 480,95 540,55 600,70 650,35 700,45"
-                      fill="none"
-                      stroke="#10b981"
-                      strokeWidth="3"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                  <div className="flex justify-between text-xs text-gray-500">
-                    <span>1 nov</span>
-                    <span>7 nov</span>
-                    <span>14 nov</span>
-                    <span>21 nov</span>
-                    <span>30 nov</span>
+                {loadingPortfolio ? (
+                  <p className="mt-5 text-sm text-gray-400">
+                    Hämtar innehav...
+                  </p>
+                ) : portfolio?.holdings.length ? (
+                  <div className="mt-5 overflow-x-auto">
+                    <table className="w-full min-w-[500px] text-left text-sm">
+                      <thead>
+                        <tr className="border-b border-white/10 text-gray-500">
+                          <th className="pb-3 font-medium">Tillgång</th>
+                          <th className="pb-3 font-medium">Antal</th>
+                          <th className="pb-3 font-medium">Inköpspris</th>
+                          <th className="pb-3 text-right font-medium">
+                            Investerat
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {portfolio.holdings.map((holding) => (
+                          <tr
+                            key={holding.assetId}
+                            className="border-b border-white/5 last:border-0"
+                          >
+                            <td className="py-4">
+                              <p className="font-medium">{holding.name}</p>
+                              <p className="text-xs text-gray-500">
+                                {holding.symbol}
+                              </p>
+                            </td>
+                            <td className="py-4">{holding.quantity}</td>
+                            <td className="py-4">
+                              {formatPrice(holding.averagePurchasePrice)}
+                            </td>
+                            <td className="py-4 text-right font-medium">
+                              {formatPrice(holding.investedAmount)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
-                </div>
+                ) : (
+                  <p className="mt-5 text-sm text-gray-500">
+                    Du har inga aktier i din portfölj ännu.
+                  </p>
+                )}
               </div>
 
               <div className="rounded-2xl border border-white/10 bg-[#141a23] p-5">
@@ -481,7 +577,9 @@ export default function Home() {
                       <tr className="border-b border-white/10 text-gray-500">
                         <th className="pb-3 font-medium">Företag</th>
                         <th className="pb-3 font-medium">Symbol</th>
-                        <th className="pb-3 font-medium">Senaste handelsdag</th>
+                        <th className="pb-3 font-medium">
+                          Senaste handelsdag
+                        </th>
                         <th className="pb-3 text-right font-medium">Kurs</th>
                       </tr>
                     </thead>
@@ -517,51 +615,78 @@ export default function Home() {
             </div>
 
             <div className="rounded-2xl border border-white/10 bg-[#141a23] p-5">
-              <div className="mb-5 flex items-center justify-between">
+              <div className="mb-5">
                 <div>
                   <h3 className="font-semibold">Senaste transaktioner</h3>
                   <p className="mt-1 text-sm text-gray-500">
-                    Dina senaste köp och försäljningar
+                    Dina senaste köp och försäljningar från databasen
                   </p>
                 </div>
-                <button className="text-sm text-emerald-400 hover:text-emerald-300">
-                  Visa alla
-                </button>
               </div>
 
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[500px] text-left text-sm">
-                  <thead>
-                    <tr className="border-b border-white/10 text-gray-500">
-                      <th className="pb-3 font-medium">Tillgång</th>
-                      <th className="pb-3 font-medium">Typ</th>
-                      <th className="pb-3 font-medium">Datum</th>
-                      <th className="pb-3 text-right font-medium">Belopp</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {transactions.map((transaction) => (
-                      <tr
-                        key={`${transaction.name}-${transaction.date}`}
-                        className="border-b border-white/5 last:border-0"
-                      >
-                        <td className="py-4 font-medium">{transaction.name}</td>
-                        <td className="py-4 text-gray-400">{transaction.type}</td>
-                        <td className="py-4 text-gray-500">{transaction.date}</td>
-                        <td
-                          className={`py-4 text-right font-medium ${
-                            transaction.type === "Sälj"
-                              ? "text-emerald-400"
-                              : "text-white"
-                          }`}
-                        >
-                          {transaction.amount}
-                        </td>
+              {loadingPortfolio ? (
+                <p className="text-sm text-gray-400">
+                  Hämtar transaktioner...
+                </p>
+              ) : transactions.length > 0 ? (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[550px] text-left text-sm">
+                    <thead>
+                      <tr className="border-b border-white/10 text-gray-500">
+                        <th className="pb-3 font-medium">Tillgång</th>
+                        <th className="pb-3 font-medium">Typ</th>
+                        <th className="pb-3 font-medium">Datum</th>
+                        <th className="pb-3 text-right font-medium">
+                          Belopp
+                        </th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {transactions.map((transaction) => (
+                        <tr
+                          key={transaction.id}
+                          className="border-b border-white/5 last:border-0"
+                        >
+                          <td className="py-4">
+                            <p className="font-medium">
+                              {transaction.assetName}
+                            </p>
+                            <p className="text-xs text-gray-500">
+                              {transaction.assetSymbol}
+                            </p>
+                          </td>
+                          <td
+                            className={`py-4 ${
+                              transaction.type === "Sälj"
+                                ? "text-emerald-400"
+                                : "text-gray-400"
+                            }`}
+                          >
+                            {transaction.type}
+                          </td>
+                          <td className="py-4 text-gray-500">
+                            {formatDate(transaction.createdAt)}
+                          </td>
+                          <td
+                            className={`py-4 text-right font-medium ${
+                              transaction.type === "Sälj"
+                                ? "text-emerald-400"
+                                : "text-white"
+                            }`}
+                          >
+                            {transaction.type === "Sälj" ? "+" : "-"}
+                            {formatPrice(transaction.totalAmount)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="text-sm text-gray-500">
+                  Du har inga transaktioner ännu.
+                </p>
+              )}
             </div>
 
             <p className="pb-4 text-center text-xs text-gray-600">

@@ -47,6 +47,15 @@ public class UserService
             dto.Password
         );
 
+        // Skapa en portfölj till användaren
+        user.Portfolio = new Portfolio
+        {
+            Balance = 100000,
+            Currency = "SEK",
+            CreatedAt = DateTime.UtcNow
+        };
+
+        // Spara användaren och portföljen i databasen
         _context.Users.Add(user);
 
         await _context.SaveChangesAsync();

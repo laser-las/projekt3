@@ -1,5 +1,7 @@
 
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using VirtualMarket.API.Data;
 using VirtualMarket.API.DTOs;
 using VirtualMarket.API.Services;
 
@@ -10,10 +12,14 @@ namespace VirtualMarket.API.Controllers;
 public class UsersController : ControllerBase
 {
     private readonly UserService _userService;
+    private readonly ApplicationDbContext _context;
 
-    public UsersController(UserService userService)
+    public UsersController(
+        UserService userService,
+        ApplicationDbContext context)
     {
         _userService = userService;
+        _context = context;
     }
 
     [HttpPost("register")]
@@ -27,5 +33,20 @@ public class UsersController : ControllerBase
         }
 
         return Ok(new { message = result });
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> GetUsers()
+    {
+        var users = await _context.Users
+            .Select(u => new
+            {
+                u.Id,
+                u.Username,
+                u.Email
+            })
+            .ToListAsync();
+
+        return Ok(users);
     }
 }
