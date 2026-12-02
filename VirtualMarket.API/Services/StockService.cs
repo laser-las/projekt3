@@ -1,56 +1,83 @@
-
+using System.Globalization;
 using System.Text.Json;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace VirtualMarket.API.Services;
 
+public sealed record StockQuote(decimal Price, decimal Change, decimal ChangePercent, long Timestamp);
+
 public class StockService
 {
+    private static readonly TimeSpan CacheDuration = TimeSpan.FromSeconds(10);
     private readonly HttpClient _httpClient;
     private readonly IConfiguration _configuration;
+    private readonly IMemoryCache _cache;
 
     public StockService(
         HttpClient httpClient,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        IMemoryCache cache)
     {
         _httpClient = httpClient;
         _configuration = configuration;
+        _cache = cache;
     }
 
-    public async Task<JsonElement> GetQuoteAsync(string symbol)
+    public async Task<StockQuote> GetQuoteAsync(string symbol, CancellationToken cancellationToken = default)
     {
-        string apiKey = _configuration["AlphaVantage:ApiKey"]
-            ?? throw new Exception("Alpha Vantage API-nyckel saknas.");
+        string normalizedSymbol = symbol.Trim().ToUpperInvariant();
+        if (string.IsNullOrWhiteSpace(normalizedSymbol))
+            throw new ArgumentException("Aktiesymbol saknas.", nameof(symbol));
 
-        string url =
-            "https://www.alphavantage.co/query" +
-            $"?function=GLOBAL_QUOTE&symbol={Uri.EscapeDataString(symbol)}" +
-            $"&apikey={Uri.EscapeDataString(apiKey)}";
-
-        var response = await _httpClient.GetAsync(url);
-
-        response.EnsureSuccessStatusCode();
-
-        string content = await response.Content.ReadAsStringAsync();
-
-        using var document = JsonDocument.Parse(content);
-
-        if (document.RootElement.TryGetProperty("Error Message", out _))
+        return await _cache.GetOrCreateAsync($"finnhub-quote-{normalizedSymbol}", async entry =>
         {
-            throw new Exception("Ogiltig aktiesymbol.");
-        }
+            entry.AbsoluteExpirationRelativeToNow = CacheDuration;
 
-        if (document.RootElement.TryGetProperty("Note", out _) ||
-            document.RootElement.TryGetProperty("Information", out _))
-        {
-            throw new Exception("API-gränsen har nåtts eller API:et begränsar anropet.");
-        }
+            string? apiKey = _configuration["Finnhub:ApiKey"];
+            if (string.IsNullOrWhiteSpace(apiKey))
+                throw new InvalidOperationException(
+                    "Finnhub API-nyckel saknas. Lägg till den som Finnhub:ApiKey i .NET User Secrets.");
 
-        if (!document.RootElement.TryGetProperty(
-            "Global Quote", out var quote))
-        {
-            throw new Exception("Kunde inte hitta aktiekursen.");
-        }
+            string url =
+                "https://finnhub.io/api/v1/quote" +
+                $"?symbol={Uri.EscapeDataString(normalizedSymbol)}";
 
-        return quote.Clone();
+            using var request = new HttpRequestMessage(HttpMethod.Get, url);
+            request.Headers.Add("X-Finnhub-Token", apiKey);
+
+            using var response = await _httpClient.SendAsync(request, cancellationToken);
+            response.EnsureSuccessStatusCode();
+
+            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+            using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+            var root = document.RootElement;
+
+            decimal price = ReadDecimal(root, "c");
+            decimal change = ReadDecimal(root, "d");
+            decimal changePercent = ReadDecimal(root, "dp");
+            long timestamp = root.TryGetProperty("t", out var timeElement) && timeElement.TryGetInt64(out long time)
+                ? time
+                : DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+
+            if (price <= 0)
+                throw new InvalidDataException(
+                    $"Finnhub gav ingen aktuell kurs för {normalizedSymbol}. Kontrollera symbolen eller API-nyckelns åtkomst.");
+
+            return new StockQuote(price, change, changePercent, timestamp);
+        }) ?? throw new InvalidOperationException("Kunde inte hämta aktiekursen.");
+    }
+
+    private static decimal ReadDecimal(JsonElement root, string propertyName)
+    {
+        if (!root.TryGetProperty(propertyName, out var value))
+            return 0;
+
+        if (value.ValueKind == JsonValueKind.Number && value.TryGetDecimal(out var number))
+            return number;
+
+        return value.ValueKind == JsonValueKind.String &&
+               decimal.TryParse(value.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out number)
+            ? number
+            : 0;
     }
 }

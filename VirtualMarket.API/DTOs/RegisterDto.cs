@@ -17,4 +17,7 @@ public class RegisterDto
     [Required]
     [MinLength(8)]
     public string Password { get; set; } = string.Empty;
+
+    [Range(1000, 10000000)]
+    public decimal StartingCapital { get; set; } = 100000;
 }

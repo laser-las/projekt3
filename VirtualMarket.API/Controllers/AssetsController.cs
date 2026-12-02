@@ -1,5 +1,6 @@
 
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using VirtualMarket.API.Data;
 using VirtualMarket.API.Models;
 
@@ -14,6 +15,16 @@ public class AssetsController : ControllerBase
     public AssetsController(ApplicationDbContext context)
     {
         _context = context;
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> GetAssets()
+    {
+        var assets = await _context.Assets
+            .Select(a => new { a.Id, a.Name, a.Symbol, a.Type })
+            .ToListAsync();
+
+        return Ok(assets);
     }
 
     [HttpPost]

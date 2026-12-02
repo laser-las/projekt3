@@ -76,4 +76,20 @@ public class PortfolioController : ControllerBase
 
         return Ok(transactions);
     }
+
+    [HttpPost("reset")]
+    public async Task<IActionResult> Reset([FromBody] ResetDto dto)
+    {
+        string result = await _portfolioService.ResetAsync(
+            dto.UserId,
+            dto.StartingCapital
+        );
+
+        if (result != "Ekonomin har återställts!")
+        {
+            return BadRequest(new { message = result });
+        }
+
+        return Ok(new { message = result });
+    }
 }

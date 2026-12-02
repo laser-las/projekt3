@@ -11,6 +11,8 @@ public class Portfolio
 
     public decimal Balance { get; set; }
 
+    public decimal StartingCapital { get; set; } = 100000;
+
     [Required]
     [MaxLength(3)]
     public string Currency { get; set; } = "SEK";

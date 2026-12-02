@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("VirtualMarket.API")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+e2f717e7c3e791bec7e031e2aae01fb9b9b6479d")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+0f13a14e547a6673b096c2c20b755d0da7a85ec2")]
 [assembly: System.Reflection.AssemblyProductAttribute("VirtualMarket.API")]
 [assembly: System.Reflection.AssemblyTitleAttribute("VirtualMarket.API")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

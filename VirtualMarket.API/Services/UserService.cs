@@ -50,7 +50,8 @@ public class UserService
         // Skapa en portfölj till användaren
         user.Portfolio = new Portfolio
         {
-            Balance = 100000,
+            Balance = dto.StartingCapital,
+            StartingCapital = dto.StartingCapital,
             Currency = "SEK",
             CreatedAt = DateTime.UtcNow
         };
@@ -61,5 +62,22 @@ public class UserService
         await _context.SaveChangesAsync();
 
         return "Användaren har registrerats!";
+    }
+
+    public async Task<User?> LoginAsync(string email, string password)
+    {
+        var user = await _context.Users
+            .FirstOrDefaultAsync(u => u.Email == email);
+
+        if (user == null)
+            return null;
+
+        var result = _passwordHasher.VerifyHashedPassword(
+            user,
+            user.PasswordHash,
+            password
+        );
+
+        return result == PasswordVerificationResult.Failed ? null : user;
     }
 }

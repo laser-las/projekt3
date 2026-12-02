@@ -15,6 +15,7 @@ builder.Services.AddDbContext<ApplicationDbContext>(options =>
 // Tjänster
 builder.Services.AddScoped<UserService>();
 builder.Services.AddScoped<PortfolioService>();
+builder.Services.AddMemoryCache();
 
 // API-tjänster
 builder.Services.AddHttpClient<CryptoService>();

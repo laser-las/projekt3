@@ -20,11 +20,12 @@ public class StocksController : ControllerBase
     {
         try
         {
-            var stock = await _stockService.GetQuoteAsync(
-                symbol.ToUpper()
-            );
-
-            return Ok(stock);
+            var quote = await _stockService.GetQuoteAsync(symbol, HttpContext.RequestAborted);
+            return Ok(quote);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return StatusCode(503, new { message = ex.Message });
         }
         catch (HttpRequestException)
         {
@@ -33,12 +34,9 @@ public class StocksController : ControllerBase
                 message = "Kunde inte hämta aktiekursen."
             });
         }
-        catch (Exception ex)
+        catch (InvalidDataException ex)
         {
-            return BadRequest(new
-            {
-                message = ex.Message
-            });
+            return StatusCode(502, new { message = ex.Message });
         }
     }
 }

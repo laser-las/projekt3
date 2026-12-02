@@ -35,6 +35,22 @@ public class UsersController : ControllerBase
         return Ok(new { message = result });
     }
 
+    [HttpPost("login")]
+    public async Task<IActionResult> Login(LoginDto dto)
+    {
+        var user = await _userService.LoginAsync(dto.Email, dto.Password);
+
+        if (user == null)
+        {
+            return Unauthorized(new
+            {
+                message = "Fel e-postadress eller lösenord."
+            });
+        }
+
+        return Ok(new { user.Id, user.Username, user.Email });
+    }
+
     [HttpGet]
     public async Task<IActionResult> GetUsers()
     {

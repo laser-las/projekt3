@@ -100,6 +100,7 @@ public class PortfolioService
             {
                 p.Id,
                 p.Balance,
+                p.StartingCapital,
                 p.Currency,
 
                 Holdings = p.Holdings.Select(h => new
@@ -193,6 +194,29 @@ public async Task<object> GetTransactionsAsync(int userId)
         .ToListAsync();
 
     return transactions;
+}
+
+
+public async Task<string> ResetAsync(int userId, decimal startingCapital)
+{
+    if (startingCapital <= 0)
+        return "Startkapitalet måste vara större än 0.";
+
+    var portfolio = await _context.Portfolios
+        .Include(p => p.Holdings)
+        .FirstOrDefaultAsync(p => p.UserId == userId);
+
+    if (portfolio == null)
+        return "Ingen portfölj hittades.";
+
+    // Innehav nollställs, transaktionshistoriken sparas.
+    _context.Holdings.RemoveRange(portfolio.Holdings);
+    portfolio.Balance = startingCapital;
+    portfolio.StartingCapital = startingCapital;
+
+    await _context.SaveChangesAsync();
+
+    return "Ekonomin har återställts!";
 }
 
 }
